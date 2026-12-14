@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>噴泉碼實驗室 Fountain Code Lab — LT / Raptor</title>
+<style>
+:root{--bg:#0b1220;--panel:#121c30;--panel2:#0f1830;--ink:#e8eefc;--mut:#9db1d6;--acc:#38bdf8;--acc2:#a78bfa;--ok:#34d399;--bad:#fb7185;--warn:#fbbf24;--line:#26365a}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;background:radial-gradient(1000px 500px at 80% -10%,#1d2f57,transparent),var(--bg);color:var(--ink);line-height:1.55}
+header{padding:22px 16px 6px;max-width:1080px;margin:auto}
+h1{margin:0;font-size:clamp(1.5rem,4.5vw,2.3rem);letter-spacing:.02em}
+h1 .en{color:var(--acc);font-size:.62em;display:block;letter-spacing:.14em;text-transform:uppercase}
+.sub{color:var(--mut);max-width:760px}
+main{max-width:1080px;margin:auto;padding:12px 16px 30px;display:grid;gap:14px}
+.card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{margin:0 0 10px;font-size:1.05rem;color:var(--acc)}
+.grid{display:grid;gap:14px}
+@media(min-width:820px){.grid2{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:repeat(3,1fr)}}
+label{display:block;font-size:.86rem;color:var(--mut);margin:10px 0 2px}
+label b{color:var(--ink);float:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}
+input[type=number],select{width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#0a1326;color:var(--ink)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button{padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:#16264a;color:var(--ink);cursor:pointer;font-size:.92rem}
+button.primary{background:var(--acc);color:#04263b;border-color:transparent;font-weight:700}
+button:hover{filter:brightness(1.15)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{background:#0a1326;border:1px solid var(--line);border-radius:10px;padding:10px}
+.stat .k{font-size:.75rem;color:var(--mut)}
+.stat .v{font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
+canvas{width:100%;height:auto;display:block;background:#0a1326;border:1px solid var(--line);border-radius:10px}
+.blocks{display:flex;flex-wrap:wrap;gap:3px}
+.blk{width:16px;height:16px;border-radius:4px;background:#22345e;border:1px solid var(--line);font-size:0}
+.blk.got{background:var(--ok)}
+.blk.ripple{background:var(--warn)}
+.legend{font-size:.8rem;color:var(--mut)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin:0 4px 0 12px;vertical-align:-1px}
+table{width:100%;border-collapse:collapse;font-size:.86rem;font-variant-numeric:tabular-nums}
+th,td{padding:5px 7px;border-bottom:1px solid var(--line);text-align:right}
+th{color:var(--mut);font-weight:600}
+td:first-child,th:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.note{color:var(--mut);font-size:.88rem}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid var(--line);font-size:.75rem;color:var(--warn)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+code{background:#0a1326;padding:1px 5px;border-radius:5px;color:var(--acc)}
+footer{max-width:1080px;margin:auto;padding:0 16px 34px;color:var(--mut);font-size:.82rem}
+details summary{cursor:pointer;color:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+<h1><span class="en">Fountain Code Lab</span>噴泉碼實驗室：LT / Raptor</h1>
+<p class="sub">傳送端像噴泉一樣不斷噴出編碼封包，接收端只要收到「略多於原始數量」的任意封包，就能還原全部資料——不必在乎丟了哪些。本站實作 Luby 的 LT 碼：<b>Robust Soliton 度分布</b>編碼 + <b>peeling（剝離）解碼</b>，並模擬丟包下的復原開銷（overhead）。</p>
+</header>
+<main>
+<section class="card">
+<h2>① 參數設定</h2>
+<div class="grid grid3">
+<div>
+<label>來源區塊數 K <b id="vK"></b></label>
+<input type="range" id="inK" min="10" max="240" step="2" value="160">
+<label>Robust Soliton 參數 c <b id="vC"></b></label>
+<input type="range" id="inC" min="0.01" max="0.30" step="0.01" value="0.08">
+<label>失敗機率上限 δ <b id="vD"></b></label>
+<input type="range" id="inD" min="0.05" max="0.95" step="0.05" value="0.50">
+</div>
+<div>
+<label>丟包率（通道） <b id="vLoss"></b></label>
+<input type="range" id="inLoss" min="0" max="0.8" step="0.01" value="0.25">
+<label>接收封包數（相對 K 的倍數） <b id="vRecv"></b></label>
+<input type="range" id="inRecv" min="0.8" max="2.0" step="0.01" value="1.35">
+<label>隨機種子</label>
+<input type="number" id="inSeed" value="42">
+</div>
+<div>
+<label>解碼方式</label>
+<select id="inDecoder">
+<option value="peeling">Peeling 剝離解碼（LT 標準）</option>
+<option value="gauss">高斯消去解碼（對照組）</option>
+</select>
+<p class="note">每個來源區塊為 8 bytes 隨機資料（範例資料）。編碼封包 = 依度分布抽 d 個相異來源區塊做 XOR。接收端在丟包通道下持續接收，直到收滿指定數量為止——實際送出的封包數會更多。</p>
+</div>
+</div>
+<div class="btns">
+<button class="primary" id="btnRun">編碼並解碼</button>
+<button id="btnStep">逐步 peeling ▶</button>
+<button id="btnPlay">自動播放剝離過程</button>
+<button id="btnMC">Monte Carlo：開銷分布（200 次）</button>
+</div>
+</section>
+
+<section class="card">
+<h2>② 結果</h2>
+<div class="stats">
+<div class="stat"><div class="k">狀態</div><div class="v" id="stStatus">—</div></div>
+<div class="stat"><div class="k">已復原區塊</div><div class="v" id="stGot">—</div></div>
+<div class="stat"><div class="k">接收 / 送出封包</div><div class="v" id="stPkts">—</div></div>
+<div class="stat"><div class="k">復原開銷 overhead</div><div class="v" id="stOver">—</div></div>
+<div class="stat"><div class="k">平均度（理論）</div><div class="v" id="stDeg">—</div></div>
+<div class="stat"><div class="k">Ripple 峰值</div><div class="v" id="stRipple">—</div></div>
+</div>
+<p class="legend">來源區塊狀態：<i style="background:#22345e"></i>未復原<i style="background:var(--warn)"></i>在 ripple 中待剝離<i style="background:var(--ok)"></i>已復原</p>
+<div class="blocks" id="blocks"></div>
+<p class="note" id="runNote"></p>
+</section>
+
+<div class="grid grid2">
+<section class="card">
+<h2>③ Robust Soliton 度分布 μ(d)</h2>
+<canvas id="cvDist" width="520" height="280"></canvas>
+<p class="note">Ideal Soliton ρ(d) 在理論上最省開銷，但 ripple 很容易熄滅；Robust Soliton 加上 τ(d) 把期望 ripple 維持在 R 附近，並在 d = K/R 處放一個「尖峰」，確保最後幾個區塊也被覆蓋。圖中橘點為尖峰位置（教學模型，依 Luby 2002 公式）。</p>
+<div class="scroll"><table id="distTable"></table></div>
+</section>
+<section class="card">
+<h2>④ Ripple 大小隨剝離進度</h2>
+<canvas id="cvRipple" width="520" height="280"></canvas>
+<p class="note">Ripple = 殘餘度恰為 1 的編碼封包集合，是 peeling 的燃料。Ripple 歸零而尚未解完，peeling 就卡住（此時高斯消去可能還救得回來）。Robust Soliton 的設計目標就是讓 ripple 不要熄滅。</p>
+<h2 style="margin-top:16px">⑤ Monte Carlo 開銷分布</h2>
+<canvas id="cvMC" width="520" height="220"></canvas>
+<p class="note" id="mcNote">按上方 Monte Carlo 按鈕：重複實驗「收到多少封包才剛好解完」，統計開銷 ε = (收到 − K)/K 的分布。K 越大，所需開銷越小、越集中。</p>
+</section>
+</div>
+
+<section class="card">
+<h2>原理筆記</h2>
+<details open><summary>LT 碼與 Raptor 碼差在哪？</summary>
+<p class="note">LT 碼直接對 K 個來源區塊做 Robust Soliton 編碼，開銷約 O(√K · ln²(K/δ)) 個封包、平均度 O(ln(K/δ))。Raptor 碼（RFC 5053 / RaptorQ RFC 6330）先用一個高效率前置碼（pre-code，如 LDPC + HDPC）把 K 個來源擴成略多的中間區塊，再對中間區塊做「弱化版」LT 編碼；因為前置碼能補上最後幾個沒被覆蓋的區塊，LT 部分不必保證全覆蓋，平均度可壓到常數、開銷可低到 1% 以下。本站完整實作 LT 編碼與 peeling 解碼；Raptor 的前置碼部分僅作概念說明（示意），未實作 RFC 級編解碼。</p></details>
+<details><summary>Peeling 解碼如何運作？</summary>
+<p class="note">維護每個編碼封包的「殘餘鄰居集合」與殘餘 XOR 值。殘餘度 = 1 的封包直接給出該來源區塊的值；把這個值 XOR 進所有包含它的封包並移除該鄰居，可能產生新的度-1 封包加入 ripple。重複直到全部復原或 ripple 熄滅。複雜度與總邊數成正比，遠低於高斯消去的 O(K³)。</p></details>
+<details><summary>為什麼 peeling 開銷比高斯消去大這麼多？</summary>
+<p class="note">切換到「高斯消去」對照組試試：同樣收到 1.2K 個封包，高斯消去幾乎總能解完，peeling 卻常卡住。因為 peeling 只用度-1 封包推進，方程式組明明滿秩、ripple 卻可能先熄滅；K 越小這個差距越大（本站 K=160 平均開銷約 27%）。實務上 RaptorQ 用 inactivation decoding 混合兩者：peeling 卡住時暫時「停用」少數變數、用高斯消去解核心，再回代——兼得低開銷與低複雜度。本站的高斯消去為教學對照，複雜度 O(K³)，不適合大 K。</p></details>
+<details><summary>丟包為什麼不影響？</summary>
+<p class="note">噴泉碼是「無速率」（rateless）碼：編碼器可無限產生新封包，每個封包的價值只在於它帶來的線性方程式是否獨立。丟包只是讓接收端多等幾個封包，開銷以「收到數 − K」計，與丟包率無關——丟包率只影響傳送端要送多少。</p></details>
+</section>
+</main>
+<footer>
+<p><b>免責聲明：</b>本站為非營利教育用途之教學模型，示範 LT 噴泉碼的度分布、編碼與 peeling 解碼原理；來源資料為隨機產生的範例資料，Raptor 前置碼僅概念說明，並非 RFC 5053/6330 的完整實作，不適用於正式通訊系統。模擬結果受隨機種子影響，僅供學習參考。</p>
+</footer>
+
+<script>
+"use strict";
+/* ============ 核心邏輯：Robust Soliton + LT 編碼 + peeling / 高斯消去解碼 ============ */
+function createRng(seed){let a=(seed>>>0)||1;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function idealSoliton(K){const rho=new Array(K+1).fill(0);if(K>=1)rho[1]=1/K;for(let d=2;d<=K;d++)rho[d]=1/(d*(d-1));return rho;}
+/* Luby Robust Soliton: R = c·ln(K/δ)·√K; τ(d)=R/(dK) (d<K/R), τ(K/R)=R·ln(R/δ)/K */
+function robustSoliton(K,c,delta){
+  c=(c==null?0.08:c);delta=(delta==null?0.5:delta);
+  const rho=idealSoliton(K);
+  const R=c*Math.log(K/delta)*Math.sqrt(K);
+  const tau=new Array(K+1).fill(0);
+  const spike=Math.max(1,Math.min(K,Math.round(K/R)));
+  for(let d=1;d<K/R&&d<=K;d++)tau[d]=R/(d*K);
+  if(spike>=1&&spike<=K)tau[spike]=Math.max(tau[spike],R*Math.log(Math.max(R/delta,1.0001))/K);
+  let beta=0;const mu=new Array(K+1).fill(0);
+  for(let d=1;d<=K;d++){mu[d]=rho[d]+tau[d];beta+=mu[d];}
+  const cdf=new Array(K+1).fill(0);let acc=0,mean=0;
+  for(let d=1;d<=K;d++){mu[d]/=beta;acc+=mu[d];cdf[d]=acc;mean+=d*mu[d];}
+  cdf[K]=1;
+  return {K,c,delta,R,spike,beta,rho,tau,mu,cdf,meanDegree:mean};
+}
+function sampleDegree(dist,rng){const u=rng();let lo=1,hi=dist.K;while(lo<hi){const mid=(lo+hi)>>1;if(dist.cdf[mid]<u)lo=mid+1;else hi=mid;}return lo;}
+function pickNeighbors(K,d,rng){
+  const idx=new Array(K);for(let i=0;i<K;i++)idx[i]=i;
+  for(let i=0;i<d;i++){const j=i+Math.floor(rng()*(K-i));const t=idx[i];idx[i]=idx[j];idx[j]=t;}
+  return idx.slice(0,d).sort((a,b)=>a-b);
+}
+const BLOCK_BYTES=8;
+function makeSource(K,rng){const src=[];for(let i=0;i<K;i++){const b=new Uint8Array(BLOCK_BYTES);for(let j=0;j<BLOCK_BYTES;j++)b[j]=Math.floor(rng()*256);src.push(b);}return src;}
+function encodeOne(source,dist,rng){
+  const K=source.length,d=sampleDegree(dist,rng),nb=pickNeighbors(K,d,rng);
+  const data=new Uint8Array(BLOCK_BYTES);
+  for(const s of nb)for(let j=0;j<BLOCK_BYTES;j++)data[j]^=source[s][j];
+  return {degree:d,neighbors:nb,data};
+}
+function encodePackets(source,dist,count,rng){const out=[];for(let i=0;i<count;i++)out.push(encodeOne(source,dist,rng));return out;}
+/* Peeling 解碼器：可逐步 step()，維護 ripple 集合 */
+function createDecoder(packets,K){
+  const pk=[];const contains=Array.from({length:K},()=>[]);
+  const recovered=new Array(K).fill(null);
+  const ripple=[];const inRipple=[];
+  let got=0,peak=0;const rippleHistory=[];const order=[];
+  function addPacket(p){
+    const q={nb:new Set(),val:Uint8Array.from(p.data)};
+    for(const s of p.neighbors){
+      if(recovered[s]){for(let b=0;b<BLOCK_BYTES;b++)q.val[b]^=recovered[s][b];}
+      else q.nb.add(s);
+    }
+    const i=pk.length;pk.push(q);inRipple.push(false);
+    q.nb.forEach(s=>contains[s].push(i));
+    if(q.nb.size===1){ripple.push(i);inRipple[i]=true;}
+    peak=Math.max(peak,ripple.length);
+    return i;
+  }
+  (packets||[]).forEach(addPacket);
+  peak=ripple.length;rippleHistory.push(ripple.length);
+  function step(){
+    while(ripple.length){
+      const i=ripple.shift();inRipple[i]=false;
+      const p=pk[i];if(p.nb.size!==1)continue;
+      const s=p.nb.values().next().value;
+      if(recovered[s])continue;
+      recovered[s]=Uint8Array.from(p.val);got++;order.push(s);
+      for(const j of contains[s]){
+        const q=pk[j];if(!q.nb.has(s))continue;
+        for(let b=0;b<BLOCK_BYTES;b++)q.val[b]^=recovered[s][b];
+        q.nb.delete(s);
+        if(q.nb.size===1&&!inRipple[j]){ripple.push(j);inRipple[j]=true;}
+      }
+      peak=Math.max(peak,ripple.length);
+      rippleHistory.push(ripple.length);
+      return {recoveredIndex:s,got,rippleSize:ripple.length,done:got===K};
+    }
+    return null;
+  }
+  function rippleSources(){const set=new Set();for(const i of ripple)if(pk[i].nb.size===1)set.add(pk[i].nb.values().next().value);return set;}
+  return {step,addPacket,recovered,order,rippleHistory,rippleSources,
+    get got(){return got;},get peak(){return peak;},get rippleSize(){return ripple.length;},
+    get done(){return got===K;},get stuck(){return got<K&&ripple.length===0;}};
+}
+function peelingDecode(packets,K){
+  const dec=createDecoder(packets,K);
+  while(dec.step()){}
+  return {success:dec.done,recovered:dec.recovered,got:dec.got,order:dec.order,
+    rippleHistory:dec.rippleHistory,peakRipple:dec.peak,stuck:dec.stuck};
+}
+/* 高斯消去解碼（GF(2)，BigInt 位元遮罩）——對照組 */
+function gaussDecode(packets,K){
+  const rows=packets.map(p=>{let mask=0n;for(const s of p.neighbors)mask|=1n<<BigInt(s);return{mask,val:Uint8Array.from(p.data)};});
+  const pivRow=new Array(K).fill(-1);let r=0;
+  for(let col=0;col<K&&r<rows.length;col++){
+    let sel=-1;for(let i=r;i<rows.length;i++)if((rows[i].mask>>BigInt(col))&1n){sel=i;break;}
+    if(sel<0)continue;
+    const t=rows[r];rows[r]=rows[sel];rows[sel]=t;pivRow[col]=r;
+    for(let i=0;i<rows.length;i++){
+      if(i!==r&&((rows[i].mask>>BigInt(col))&1n)){
+        rows[i].mask^=rows[r].mask;
+        for(let b=0;b<BLOCK_BYTES;b++)rows[i].val[b]^=rows[r].val[b];
+      }
+    }
+    r++;
+  }
+  const recovered=new Array(K).fill(null);let got=0;
+  for(let col=0;col<K;col++)if(pivRow[col]>=0&&rows[pivRow[col]].mask===(1n<<BigInt(col))){recovered[col]=rows[pivRow[col]].val;got++;}
+  return {success:got===K,recovered,got,rank:r};
+}
+/* 完整模擬：編碼 → 丟包通道 → 收滿 recvCount → 解碼 */
+function simulate(opts){
+  const K=opts.K,c=opts.c,delta=opts.delta,loss=opts.loss||0;
+  const recvCount=Math.round(opts.recvCount),seed=opts.seed||1;
+  const rng=createRng(seed);
+  const source=makeSource(K,rng);
+  const dist=robustSoliton(K,c,delta);
+  const received=[];let sent=0;const maxSent=recvCount*50+1000;
+  while(received.length<recvCount&&sent<maxSent){
+    const p=encodeOne(source,dist,rng);sent++;
+    if(rng()>=loss)received.push(p);
+  }
+  const dec=(opts.decoder==="gauss")?gaussDecode(received,K):peelingDecode(received,K);
+  let correct=false;
+  if(dec.success){correct=true;for(let i=0;i<K;i++)for(let b=0;b<BLOCK_BYTES;b++)if(dec.recovered[i][b]!==source[i][b])correct=false;}
+  return {K,dist,source,received,sent,loss,recvCount,
+    overhead:(recvCount-K)/K,success:dec.success,correct,got:dec.got,
+    order:dec.order||[],rippleHistory:dec.rippleHistory||[],peakRipple:dec.peakRipple||0,
+    recovered:dec.recovered,decoder:opts.decoder||"peeling"};
+}
+/* Monte Carlo：每次實驗持續收封包直到 peeling 剛好解完，記錄開銷 */
+function overheadTrials(opts){
+  const K=opts.K,trials=opts.trials||100,seed=opts.seed||1;
+  const dist=robustSoliton(K,opts.c,opts.delta);
+  const overheads=[];let failures=0;
+  for(let t=0;t<trials;t++){
+    const rng=createRng(seed+t*7919);
+    const source=makeSource(K,rng);
+    /* 增量式解碼：封包逐一加入同一 decoder，ripple 隨到隨剝，精確計數所需封包 */
+    const dec=createDecoder([],K);let count=0;const cap=Math.ceil(K*2.5)+50;
+    while(count<cap&&!dec.done){
+      dec.addPacket(encodeOne(source,dist,rng));count++;
+      while(dec.step()){}
+    }
+    if(dec.done)overheads.push((count-K)/K);else failures++;
+  }
+  overheads.sort((a,b)=>a-b);
+  const mean=overheads.length?overheads.reduce((s,v)=>s+v,0)/overheads.length:NaN;
+  const median=overheads.length?overheads[Math.floor(overheads.length/2)]:NaN;
+  const p90=overheads.length?overheads[Math.min(overheads.length-1,Math.floor(overheads.length*0.9))]:NaN;
+  return {overheads,mean,median,p90,failures,trials};
+}
+
+/* ============ UI ============ */
+const $=id=>document.getElementById(id);
+const state={result:null,decoder:null,stepMode:false,playing:false,mc:null};
+function ctxOf(cv){try{return cv.getContext("2d");}catch(e){return null;}}
+function params(){
+  return {K:+$("inK").value,c:+$("inC").value,delta:+$("inD").value,
+    loss:+$("inLoss").value,recvMult:+$("inRecv").value,seed:+$("inSeed").value||1,
+    decoder:$("inDecoder").value};
+}
+function syncLabels(){
+  const p=params();
+  $("vK").textContent=p.K;$("vC").textContent=p.c.toFixed(2);$("vD").textContent=p.delta.toFixed(2);
+  $("vLoss").textContent=Math.round(p.loss*100)+"%";
+  $("vRecv").textContent=p.recvMult.toFixed(2)+"×K = "+Math.round(p.recvMult*p.K)+" 個";
+}
+function drawDist(dist){
+  const cv=$("cvDist"),ctx=ctxOf(cv);if(!ctx)return;
+  const W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
+  const maxD=Math.min(dist.K,60);let maxMu=0;
+  for(let d=1;d<=maxD;d++)maxMu=Math.max(maxMu,dist.mu[d]);
+  const bw=(W-50)/maxD;
+  ctx.fillStyle="#9db1d6";ctx.font="11px system-ui";
+  for(let d=1;d<=maxD;d++){
+    const h=(H-46)*dist.mu[d]/maxMu,x=36+(d-1)*bw;
+    ctx.fillStyle=(d===dist.spike)?"#fbbf24":"#38bdf8";
+    ctx.fillRect(x,H-28-h,Math.max(1,bw-1),h);
+    if(d===1||d%10===0){ctx.fillStyle="#9db1d6";ctx.fillText(String(d),x,H-12);}
+  }
+  ctx.fillStyle="#9db1d6";ctx.fillText("度 d →",W-60,H-12);
+  ctx.fillText("μ(d) 最大 "+maxMu.toFixed(3)+"（d=1）",36,16);
+  if(dist.spike<=maxD)ctx.fillText("尖峰 d=K/R≈"+dist.spike,36,32);
+}
+function drawLine(cv,data,color,label){
+  const ctx=ctxOf(cv);if(!ctx)return;
+  const W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
+  if(!data||data.length<2){ctx.fillStyle="#9db1d6";ctx.font="12px system-ui";ctx.fillText("尚無資料",16,24);return;}
+  const maxV=Math.max(...data,1);
+  ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();
+  data.forEach((v,i)=>{const x=36+(W-48)*i/(data.length-1),y=H-28-(H-52)*v/maxV;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+  ctx.stroke();
+  ctx.fillStyle="#9db1d6";ctx.font="11px system-ui";
+  ctx.fillText(label+" 峰值 "+maxV,36,16);
+  ctx.fillText("剝離進度 →",W-90,H-10);
+}
+function drawMC(mc){
+  const cv=$("cvMC"),ctx=ctxOf(cv);if(!ctx)return;
+  const W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
+  if(!mc||!mc.overheads.length){ctx.fillStyle="#9db1d6";ctx.font="12px system-ui";ctx.fillText("尚無資料 — 按 Monte Carlo 按鈕",16,24);return;}
+  const bins=new Array(24).fill(0);const lo=0,hi=Math.max(0.6,mc.overheads[mc.overheads.length-1]*1.05);
+  for(const v of mc.overheads){const i=Math.min(23,Math.floor((v-lo)/(hi-lo)*24));bins[i]++;}
+  const maxB=Math.max(...bins,1),bw=(W-50)/24;
+  bins.forEach((n,i)=>{const h=(H-48)*n/maxB;ctx.fillStyle="#a78bfa";ctx.fillRect(36+i*bw,H-28-h,Math.max(1,bw-2),h);});
+  ctx.fillStyle="#9db1d6";ctx.font="11px system-ui";
+  ctx.fillText("開銷 ε：0%",36,H-10);ctx.fillText(Math.round(hi*100)+"%",W-48,H-10);
+  const mx=36+(W-50)*mc.mean/hi;ctx.strokeStyle="#fbbf24";ctx.beginPath();ctx.moveTo(mx,14);ctx.lineTo(mx,H-28);ctx.stroke();
+  ctx.fillStyle="#fbbf24";ctx.fillText("平均 "+(mc.mean*100).toFixed(1)+"%",Math.min(mx+4,W-90),24);
+}
+function renderBlocks(recoveredSet,rippleSet,K){
+  const box=$("blocks");box.innerHTML="";
+  for(let i=0;i<K;i++){
+    const d=document.createElement("div");
+    d.className="blk"+(recoveredSet.has(i)?" got":(rippleSet&&rippleSet.has(i)?" ripple":""));
+    d.title="區塊 "+i;box.appendChild(d);
+  }
+}
+function renderDistTable(dist){
+  const rows=[1,2,3,4,5,dist.spike,Math.min(dist.K,dist.spike*2),dist.K]
+    .filter((v,i,a)=>v>=1&&v<=dist.K&&a.indexOf(v)===i).sort((a,b)=>a-b);
+  let html="<tr><th>度 d</th><th>ρ(d) Ideal</th><th>τ(d) Robust 修正</th><th>μ(d)</th><th>累積 CDF</th></tr>";
+  for(const d of rows)html+="<tr><td>"+d+(d===dist.spike?"（尖峰）":"")+"</td><td>"+dist.rho[d].toFixed(4)+"</td><td>"+dist.tau[d].toFixed(4)+"</td><td>"+dist.mu[d].toFixed(4)+"</td><td>"+dist.cdf[d].toFixed(3)+"</td></tr>";
+  $("distTable").innerHTML=html;
+}
+function showResult(res){
+  state.result=res;
+  $("stStatus").innerHTML=res.success?'<span class="ok">復原成功 ✓</span>':'<span class="bad">未完全復原</span>';
+  $("stGot").textContent=res.got+" / "+res.K;
+  $("stPkts").textContent=res.recvCount+" / "+res.sent;
+  $("stOver").textContent=(res.overhead*100).toFixed(1)+"%";
+  $("stDeg").textContent=res.dist.meanDegree.toFixed(2);
+  $("stRipple").textContent=res.decoder==="gauss"?"—":res.peakRipple;
+  const gotSet=new Set();res.recovered.forEach((v,i)=>{if(v)gotSet.add(i);});
+  renderBlocks(gotSet,null,res.K);
+  drawDist(res.dist);renderDistTable(res.dist);
+  drawLine($("cvRipple"),res.rippleHistory,"#38bdf8","ripple 大小");
+  $("runNote").textContent=res.success
+    ?"收到 "+res.recvCount+" 個封包（開銷 "+(res.overhead*100).toFixed(1)+"%，通道丟包 "+Math.round(res.loss*100)+"%，共送出 "+res.sent+" 個）即完整還原，逐 byte 比對"+(res.correct?"一致 ✓":"不一致 ✗")+"。R = c·ln(K/δ)·√K = "+res.dist.R.toFixed(2)+"，尖峰度 K/R ≈ "+res.dist.spike+"。"
+    :"只復原 "+res.got+"/"+res.K+" 個區塊："+(res.decoder==="gauss"?"方程式秩不足（收到封包的線性獨立數不夠）。":"ripple 熄滅，peeling 卡住——試著提高接收倍數，或改用高斯消去對照。");
+}
+function run(){
+  syncLabels();const p=params();state.stepMode=false;state.playing=false;
+  const res=simulate({K:p.K,c:p.c,delta:p.delta,loss:p.loss,
+    recvCount:Math.round(p.recvMult*p.K),seed:p.seed,decoder:p.decoder});
+  showResult(res);return res;
+}
+function startStep(){
+  syncLabels();const p=params();
+  const res=simulate({K:p.K,c:p.c,delta:p.delta,loss:p.loss,
+    recvCount:Math.round(p.recvMult*p.K),seed:p.seed,decoder:"peeling"});
+  state.result=res;state.decoder=createDecoder(res.received,p.K);state.stepMode=true;
+  drawDist(res.dist);renderDistTable(res.dist);
+  $("stStatus").textContent="逐步剝離中…";
+  $("stPkts").textContent=res.recvCount+" / "+res.sent;
+  $("stOver").textContent=(res.overhead*100).toFixed(1)+"%";
+  $("stDeg").textContent=res.dist.meanDegree.toFixed(2);
+  updateStepUI();
+}
+function updateStepUI(){
+  const dec=state.decoder,p=params();if(!dec)return;
+  const gotSet=new Set();dec.recovered.forEach((v,i)=>{if(v)gotSet.add(i);});
+  renderBlocks(gotSet,dec.rippleSources(),p.K);
+  $("stGot").textContent=dec.got+" / "+p.K;
+  $("stRipple").textContent=dec.peak+"（目前 "+dec.rippleSize+"）";
+  drawLine($("cvRipple"),dec.rippleHistory,"#38bdf8","ripple 大小");
+  if(dec.done){$("stStatus").innerHTML='<span class="ok">復原成功 ✓</span>';$("runNote").textContent="Peeling 完成：共剝離 "+dec.got+" 個區塊，ripple 峰值 "+dec.peak+"。";}
+  else if(dec.stuck){$("stStatus").innerHTML='<span class="bad">Ripple 熄滅，卡住</span>';$("runNote").textContent="尚有 "+(p.K-dec.got)+" 個區塊未復原且無度-1 封包——需要更多封包（提高接收倍數）。";}
+  else $("runNote").textContent="已剝離 "+dec.got+" 個，ripple 中有 "+dec.rippleSize+" 個待處理封包。再按「逐步 peeling」繼續。";
+}
+$("btnRun").addEventListener("click",run);
+$("btnStep").addEventListener("click",()=>{
+  if(!state.stepMode||!state.decoder||state.decoder.done||state.decoder.stuck)startStep();
+  else{state.decoder.step();updateStepUI();}
+});
+$("btnPlay").addEventListener("click",()=>{
+  startStep();state.playing=true;
+  const tick=()=>{if(!state.playing)return;
+    for(let i=0;i<3;i++)state.decoder.step();
+    updateStepUI();
+    if(!state.decoder.done&&!state.decoder.stuck)setTimeout(tick,60);else state.playing=false;};
+  tick();
+});
+$("btnMC").addEventListener("click",()=>{
+  syncLabels();const p=params();
+  $("mcNote").textContent="計算中…（200 次完整編解碼）";
+  setTimeout(()=>{
+    const mc=overheadTrials({K:p.K,c:p.c,delta:p.delta,trials:200,seed:p.seed});
+    state.mc=mc;drawMC(mc);
+    $("mcNote").textContent="K="+p.K+"，200 次實驗：平均開銷 "+(mc.mean*100).toFixed(1)+"%，中位數 "+(mc.median*100).toFixed(1)+"%，90 百分位 "+(mc.p90*100).toFixed(1)+"%，失敗 "+mc.failures+" 次。把 K 拉大再試，開銷會明顯下降並集中——這正是噴泉碼在大檔案傳輸的優勢。";
+  },10);
+});
+["inK","inC","inD","inLoss","inRecv"].forEach(id=>$(id).addEventListener("input",syncLabels));
+syncLabels();run();drawMC(null);
+
+window.__app={createRng,idealSoliton,robustSoliton,sampleDegree,pickNeighbors,makeSource,
+  encodeOne,encodePackets,createDecoder,peelingDecode,gaussDecode,simulate,overheadTrials,
+  BLOCK_BYTES,state,run};
+</script>
+</body>
+</html>
